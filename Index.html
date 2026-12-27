@@ -19,10 +19,16 @@
         <h1 class="text-xl font-black text-white">SOL <span class="text-amber-400">IEM</span></h1>
         <p id="statusLine" class="text-xs text-zinc-400">Host: 192.168.1.50 • PIN: 4829 • Bus 1</p>
       </div>
-      <button id="audioBtn" type="button" onclick="toggleTone()"
-        class="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold">
-        Test Tone
-      </button>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="resetMix()"
+          class="px-3 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-bold">
+          Reset
+        </button>
+        <button id="audioBtn" type="button" onclick="toggleTone()"
+          class="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold">
+          Test Tone
+        </button>
+      </div>
     </div>
 
     <!-- Simple Mode Switch -->
@@ -95,13 +101,36 @@
   </div>
 
   <script>
-    const tracks = [
-      { name: 'Lead Vox', val: 75, mute: false },
-      { name: 'Drums / Click', val: 65, mute: false },
-      { name: 'Guitar', val: 60, mute: false },
-      { name: 'Bass', val: 68, mute: false }
-    ];
+    const STORAGE_KEY = 'sol_iem_state_v1';
 
+    const DEFAULT_STATE = {
+      ip: '192.168.1.50',
+      pin: '4829',
+      bus: 'Bus 1',
+      master: 70,
+      tracks: [
+        { name: 'Lead Vox', val: 75, mute: false },
+        { name: 'Drums / Click', val: 65, mute: false },
+        { name: 'Guitar', val: 60, mute: false },
+        { name: 'Bass', val: 68, mute: false }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    let state = loadState();
     let ctx = null, osc = null, gain = null, playing = false;
 
     function setView(mode) {
@@ -116,59 +145,88 @@
         : 'py-2.5 rounded-xl text-sm font-bold text-zinc-400';
     }
 
+    function updateStatusLine() {
+      document.getElementById('statusLine').textContent = `Host: ${state.ip} • PIN: ${state.pin} • ${state.bus}`;
+    }
+
+    function syncMoreMeUI() {
+      const lead = state.tracks[0];
+      document.getElementById('moreMeInput').value = lead.val;
+      document.getElementById('moreMeVal').textContent = lead.mute ? `${lead.val}% (MUTED)` : `${lead.val}%`;
+    }
+
     function saveHost() {
-      const ip = document.getElementById('ipInput').value.trim() || '192.168.1.50';
-      const pin = document.getElementById('pinInput').value.trim() || '4829';
-      const bus = document.getElementById('busInput').value.trim() || 'Bus 1';
-      document.getElementById('statusLine').textContent = `Host: ${ip} • PIN: ${pin} • ${bus}`;
+      state.ip = document.getElementById('ipInput').value.trim() || '192.168.1.50';
+      state.pin = document.getElementById('pinInput').value.trim() || '4829';
+      state.bus = document.getElementById('busInput').value.trim() || 'Bus 1';
+      saveState();
+      updateStatusLine();
       setView('mix');
     }
 
     function renderTracks() {
       const list = document.getElementById('mixList');
-      list.innerHTML = tracks.map((t, i) => `
+      list.innerHTML = state.tracks.map((t, i) => `
         <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-sm font-semibold text-white">${t.name}</span>
             <div class="flex items-center gap-2">
-              <span id="val-${i}" class="text-xs font-mono text-amber-400">${t.mute ? 'MUTE' : t.val + '%'}</span>
+              <span id="val-${i}" class="text-xs font-mono ${t.mute ? 'text-rose-400' : 'text-amber-400'}">
+                ${t.mute ? 'MUTE' : t.val + '%'}
+              </span>
               <button type="button" onclick="toggleMute(${i})"
                 class="px-2.5 py-1 rounded-lg text-xs font-bold border ${t.mute ? 'bg-rose-500/20 border-rose-500/40 text-rose-300' : 'bg-zinc-800 border-zinc-700 text-zinc-300'}">
                 ${t.mute ? 'Unmute' : 'Mute'}
               </button>
             </div>
           </div>
-          <input type="range" min="0" max="100" value="${t.val}" class="w-full"
+          <input id="slider-${i}" type="range" min="0" max="100" value="${t.val}" class="w-full"
             oninput="setTrack(${i}, this.value)">
         </div>
       `).join('');
     }
 
     function setTrack(i, v) {
-      tracks[i].val = Number(v);
-      document.getElementById(`val-${i}`).textContent = tracks[i].mute ? 'MUTE' : `${tracks[i].val}%`;
-      if (i === 0) {
-        document.getElementById('moreMeInput').value = tracks[i].val;
-        document.getElementById('moreMeVal').textContent = `${tracks[i].val}%`;
-      }
+      const n = Number(v);
+      state.tracks[i].val = n;
+      document.getElementById(`val-${i}`).textContent = state.tracks[i].mute ? 'MUTE' : `${n}%`;
+      if (i === 0) syncMoreMeUI();
+      saveState();
     }
 
     function toggleMute(i) {
-      tracks[i].mute = !tracks[i].mute;
+      state.tracks[i].mute = !state.tracks[i].mute;
       renderTracks();
+      if (i === 0) syncMoreMeUI();
+      saveState();
     }
 
     function updateMoreMe(v) {
       const n = Number(v);
-      tracks[0].val = n;
-      document.getElementById('moreMeVal').textContent = `${n}%`;
-      renderTracks();
+      state.tracks[0].val = n;
+      document.getElementById('slider-0').value = n;
+      document.getElementById('val-0').textContent = state.tracks[0].mute ? 'MUTE' : `${n}%`;
+      syncMoreMeUI();
+      saveState();
     }
 
     function updateMaster(v) {
       const n = Number(v);
+      state.master = n;
       document.getElementById('masterVal').textContent = `${n}%`;
       if (gain && playing) gain.gain.value = (n / 100) * 0.08;
+      saveState();
+    }
+
+    function resetMix() {
+      state.tracks = JSON.parse(JSON.stringify(DEFAULT_STATE.tracks));
+      state.master = DEFAULT_STATE.master;
+      document.getElementById('masterInput').value = state.master;
+      document.getElementById('masterVal').textContent = `${state.master}%`;
+      if (gain && playing) gain.gain.value = (state.master / 100) * 0.08;
+      renderTracks();
+      syncMoreMeUI();
+      saveState();
     }
 
     function toggleTone() {
@@ -180,7 +238,7 @@
         osc = ctx.createOscillator();
         gain = ctx.createGain();
         osc.frequency.value = 440;
-        gain.gain.value = (Number(document.getElementById('masterInput').value) / 100) * 0.08;
+        gain.gain.value = (state.master / 100) * 0.08;
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start();
@@ -193,7 +251,15 @@
       }
     }
 
+    // Initialize UI on load
+    document.getElementById('ipInput').value = state.ip;
+    document.getElementById('pinInput').value = state.pin;
+    document.getElementById('busInput').value = state.bus;
+    document.getElementById('masterInput').value = state.master;
+    document.getElementById('masterVal').textContent = `${state.master}%`;
+    updateStatusLine();
     renderTracks();
+    syncMoreMeUI();
   </script>
 </body>
 </html>
