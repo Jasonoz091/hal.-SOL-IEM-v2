@@ -1,0 +1,1988 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0e14" />
+  <title>SOL IEM v2 — Personal In-Ear Monitor Controller</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET (Zero External Dependencies)
+       ========================================================================== */
+    :root {
+      --bg-base: #0b0e14;
+      --bg-panel: #131822;
+      --bg-card: #19202e;
+      --bg-elevated: #222b3d;
+      --border-subtle: #273145;
+      --border-strong: #394763;
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent-amber: #f59e0b;
+      --accent-amber-glow: rgba(245, 158, 11, 0.28);
+      --accent-emerald: #10b981;
+      --accent-emerald-glow: rgba(16, 185, 129, 0.25);
+      --accent-crimson: #ef4444;
+      --accent-crimson-glow: rgba(239, 68, 68, 0.28);
+      --accent-cyan: #06b6d4;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+      --header-h: 58px;
+      --nav-h: 64px;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, select, textarea {
+      user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      overflow-x: hidden;
+      overscroll-behavior-y: none;
+    }
+
+    /* ==========================================================================
+       APP SHELL & TOP HEADER
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding-top: var(--header-h);
+      padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 8px));
+    }
+
+    .top-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--header-h);
+      background: rgba(11, 14, 20, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 8px;
+      z-index: 50;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      display: grid;
+      place-items: center;
+      color: #0b0e14;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: -0.5px;
+      box-shadow: 0 0 14px var(--accent-amber-glow);
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 10px;
+      color: var(--accent-amber);
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+
+    .bus-selector-wrap {
+      flex: 1;
+      max-width: 195px;
+      position: relative;
+    }
+
+    .bus-select {
+      width: 100%;
+      appearance: none;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 26px 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .bus-select:focus {
+      border-color: var(--accent-amber);
+    }
+
+    .bus-chevron {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      color: var(--accent-amber);
+      font-size: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-amber);
+      box-shadow: 0 0 8px var(--accent-amber);
+    }
+
+    .status-pill.connected .status-dot {
+      background: var(--accent-emerald);
+      box-shadow: 0 0 8px var(--accent-emerald);
+    }
+
+    .status-pill.connected {
+      color: #a7f3d0;
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+
+    /* ==========================================================================
+       BOTTOM SEGMENTED NAVIGATION (Guaranteed Clickable & Touch-Safe)
+       ========================================================================== */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: #0f131c;
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding-left: 6px;
+      padding-right: 6px;
+      padding-top: 6px;
+      z-index: 60;
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      padding: 4px 2px;
+    }
+
+    .nav-btn svg {
+      width: 20px;
+      height: 20px;
+      pointer-events: none;
+    }
+
+    .nav-btn span {
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .nav-btn.active {
+      background: var(--bg-elevated);
+      color: var(--accent-amber);
+      border-color: rgba(245, 158, 11, 0.45);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    /* ==========================================================================
+       VIEW CONTAINERS
+       ========================================================================== */
+    .view-section {
+      display: none;
+      padding: 12px;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+      animation: fadeIn 0.16s ease-out;
+    }
+
+    .view-section.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0.4; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ==========================================================================
+       CARD & UTILITY STYLES
+       ========================================================================== */
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 9px 13px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-amber {
+      background: var(--accent-amber);
+      color: #0b0e14;
+      border-color: var(--accent-amber);
+    }
+
+    .btn-emerald {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.5);
+    }
+
+    .btn-crimson {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.5);
+    }
+
+    /* ==========================================================================
+       MIXER VIEW: PRESETS BAR & MASTER OUTPUT
+       ========================================================================== */
+    .preset-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .preset-strip::-webkit-scrollbar { display: none; }
+
+    .preset-chip {
+      flex-shrink: 0;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .preset-chip.active {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+    }
+
+    .master-bar {
+      background: linear-gradient(180deg, #182030 0%, #121722 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .master-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .limiter-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-base);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .limiter-toggle.engaged {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: var(--accent-emerald);
+      color: #6ee7b7;
+    }
+
+    /* ==========================================================================
+       CUSTOM TOUCH-SAFE HORIZONTAL FADER STRIPS (Ergonomic One-Thumb Stage Use)
+       ========================================================================== */
+    .channel-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 720px) {
+      .channel-list {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .ch-strip {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 11px 12px;
+      position: relative;
+      transition: border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .ch-strip.is-muted {
+      opacity: 0.58;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .ch-strip.is-solo {
+      border-color: var(--accent-amber);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.3);
+    }
+
+    .ch-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .ch-identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .ch-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--bg-elevated);
+      color: var(--accent-amber);
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    .ch-name {
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ch-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .ch-db {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      min-width: 58px;
+      text-align: right;
+      color: var(--text-primary);
+    }
+
+    .ch-btn {
+      width: 34px;
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .ch-btn.mute-active {
+      background: var(--accent-crimson);
+      border-color: #f87171;
+      color: #fff;
+      box-shadow: 0 0 10px var(--accent-crimson-glow);
+    }
+
+    .ch-btn.solo-active {
+      background: var(--accent-amber);
+      border-color: #fcd34d;
+      color: #0b0e14;
+      box-shadow: 0 0 10px var(--accent-amber-glow);
+    }
+
+    /* Custom Fader Track with Pointer Capture */
+    .fader-track {
+      position: relative;
+      height: 40px;
+      background: #0b0e14;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      touch-action: none;
+      cursor: pointer;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+
+    /* Real-time VU Meter bar inside fader background */
+    .vu-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0.35) 75%, rgba(245, 158, 11, 0.4) 90%, rgba(239, 68, 68, 0.5) 100%);
+      pointer-events: none;
+      transition: width 0.08s linear;
+    }
+
+    /* Active Fader Fill */
+    .fader-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.18), rgba(245, 158, 11, 0.38));
+      border-right: 2px solid var(--accent-amber);
+      pointer-events: none;
+    }
+
+    .master-fader .fader-fill {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0.42));
+      border-right-color: var(--accent-emerald);
+    }
+
+    /* Unity 0dB Tick Mark (75% position) */
+    .unity-mark {
+      position: absolute;
+      left: 75%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.22);
+      pointer-events: none;
+    }
+
+    .unity-mark::after {
+      content: "0dB";
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    /* Physical Fader Cap Thumb */
+    .fader-thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      width: 26px;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, #3b4863 0%, #1e2636 100%);
+      border: 1px solid #64748b;
+      border-radius: 7px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.65);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .fader-thumb::after {
+      content: "";
+      width: 2px;
+      height: 18px;
+      background: var(--accent-amber);
+      border-radius: 2px;
+    }
+
+    .master-fader .fader-thumb::after {
+      background: var(--accent-emerald);
+    }
+
+    /* Pan Sub-Row */
+    .pan-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .pan-slider {
+      flex: 1;
+      accent-color: var(--accent-cyan);
+      height: 20px;
+      cursor: pointer;
+    }
+
+    .pan-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      min-width: 34px;
+      text-align: right;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       MORE ME & EQ TAB
+       ========================================================================== */
+    .more-me-hero {
+      background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.16), transparent 65%), var(--bg-panel);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .boost-readout {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--accent-amber);
+    }
+
+    .eq-canvas-wrap {
+      width: 100%;
+      height: 150px;
+      background: #0b0e14;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    #eqCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .eq-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .eq-band-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      text-align: center;
+    }
+
+    /* ==========================================================================
+       HOST BRIDGE & OSC LOG TAB
+       ========================================================================== */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .form-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .field-input {
+      background: #0b0e14;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      padding: 10px 12px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      outline: none;
+    }
+
+    .field-input:focus {
+      border-color: var(--accent-amber);
+    }
+
+    .osc-log {
+      background: #07090d;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #34d399;
+      height: 150px;
+      overflow-y: auto;
+      line-height: 1.5;
+    }
+
+    .code-block {
+      background: #07090d;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #cbd5e1;
+      max-height: 170px;
+      overflow: auto;
+      white-space: pre;
+      margin-top: 8px;
+    }
+
+    /* ==========================================================================
+       AUDIO TEST TAB
+       ========================================================================== */
+    .test-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .test-pad {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 16px 12px;
+      text-align: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: all 0.14s ease;
+    }
+
+    .test-pad.playing {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: var(--accent-emerald);
+      box-shadow: 0 0 16px var(--accent-emerald-glow);
+    }
+
+    .test-pad-title {
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .test-pad-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* ======================================================================
+       TOAST NOTIFICATION (Replaces alert/confirm)
+       ========================================================================== */
+    .toast {
+      position: fixed;
+      top: calc(var(--header-h) + 10px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid var(--accent-amber);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 100;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header class="top-header">
+    <div class="brand">
+      <div class="brand-logo">SOL</div>
+      <div>
+        <div class="brand-title">SOL IEM <span style="color:var(--accent-amber);font-size:11px;">v2</span></div>
+        <div class="brand-sub" id="activeMusicianTag">Drums Bus</div>
+      </div>
+    </div>
+
+    <div class="bus-selector-wrap">
+      <select id="busSelector" class="bus-select" aria-label="Select Personal Mix Bus">
+        <option value="1">Bus 1 — Drums</option>
+        <option value="2">Bus 2 — Vocals</option>
+        <option value="3">Bus 3 — Guitar</option>
+        <option value="4">Bus 4 — Keys</option>
+        <option value="5">Bus 5 — Bass</option>
+        <option value="6">Bus 6 — Click/Tracks</option>
+      </select>
+      <span class="bus-chevron">▼</span>
+    </div>
+
+    <button type="button" id="statusPill" class="status-pill" title="Connection Status">
+      <span class="status-dot"></span>
+      <span id="statusText">Demo Mode</span>
+    </button>
+  </header>
+
+  <!-- TOAST FEEDBACK -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- MAIN APP SHELL -->
+  <main class="app-shell">
+
+    <!-- ======================================================================
+         TAB 1: PERSONAL MIXER
+         ====================================================================== -->
+    <section id="view-mixer" class="view-section active" aria-label="Personal Mixer">
+      <!-- Scene Presets Bar -->
+      <div class="card" style="padding: 10px 12px;">
+        <div class="card-header" style="margin-bottom: 8px;">
+          <span class="card-title">Scene Snapshots</span>
+          <div style="display:flex; gap:6px;">
+            <button type="button" id="btnSaveUserScene" class="btn" style="padding:5px 9px; font-size:11px;">Save Custom</button>
+            <button type="button" id="btnResetMix" class="btn" style="padding:5px 9px; font-size:11px;">Unity 0dB</button>
+          </div>
+        </div>
+        <div class="preset-strip" id="presetStrip">
+          <button type="button" class="preset-chip active" data-preset="default">Balanced Stage</button>
+          <button type="button" class="preset-chip" data-preset="drummer">Drummer Tight</button>
+          <button type="button" class="preset-chip" data-preset="vocal">Vocal Focus</button>
+          <button type="button" class="preset-chip" data-preset="guitar">Guitar &amp; Click</button>
+          <button type="button" class="preset-chip" data-preset="custom">★ My Saved Mix</button>
+        </div>
+      </div>
+
+      <!-- Master IEM Output & Safety Limiter -->
+      <div class="master-bar">
+        <div class="master-top">
+          <div>
+            <div style="font-size:12px; font-weight:800; letter-spacing:0.6px; color:var(--accent-emerald);">MASTER IEM PACK OUTPUT</div>
+            <div style="font-size:11px; color:var(--text-secondary);">Stereo Bus Send Level</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" id="btnLimiter" class="limiter-toggle engaged">
+              <span>🛡️ LIMITER ON</span>
+            </button>
+            <span id="masterDbReadout" class="ch-db" style="color:var(--accent-emerald);">0.0 dB</span>
+          </div>
+        </div>
+        <div class="fader-track master-fader" id="masterFaderTrack" data-channel="master">
+          <div class="vu-fill" id="masterVu"></div>
+          <div class="unity-mark"></div>
+          <div class="fader-fill" id="masterFill" style="width: 75%;"></div>
+          <div class="fader-thumb" id="masterThumb" style="left: 75%;"></div>
+        </div>
+      </div>
+
+      <!-- 8-Channel Live Stage Strips -->
+      <div id="channelList" class="channel-list"></div>
+    </section>
+
+    <!--  ======================================================================
+          TAB 2: MORE ME & EQ
+          ====================================================================== -->
+    <section id="view-moreme" class="view-section" aria-label="More Me and EQ">
+      <div class="more-me-hero">
+        <div class="card-header">
+          <div>
+            <div class="card-title" style="color:var(--accent-amber);">⚡ ONE-THUMB "MORE ME" BOOST</div>
+            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
+              Attenuates band &amp; elevates your primary instrument cleanly without clipping.
+            </div>
+          </div>
+          <div class="boost-readout" id="moreMeVal">+0.0 dB</div>
+        </div>
+
+        <div class="field-group" style="margin-bottom: 12px;">
+          <label class="field-label" for="myPrimaryChannel">My Primary Instrument / Voice</label>
+          <select id="myPrimaryChannel" class="field-input"></select>
+        </div>
+
+        <input type="range" id="moreMeSlider" min="0" max="12" step="0.5" value="0" style="width:100%; accent-color:var(--accent-amber); height:32px; cursor:pointer;" />
+
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); font-family:var(--font-mono); margin-top:4px;">
+          <span>0 dB (Band Blend)</span>
+          <span>+6 dB</span>
+          <span>+12 dB (Solo Focus)</span>
+        </div>
+      </div>
+
+      <!-- 3-Band Personal Monitor EQ -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">3-Band Personal Bus EQ</span>
+          <button type="button" id="btnResetEq" class="btn" style="padding:5px 10px; font-size:11px;">Flat EQ</button>
+        </div>
+
+        <div class="eq-canvas-wrap">
+          <canvas id="eqCanvas"></canvas>
+        </div>
+
+        <div class="eq-grid">
+          <div class="eq-band-box">
+            <div style="font-size:11px; font-weight:800; color:var(--accent-cyan);">LOW SHELF</div>
+            <div style="font-size:10px; color:var(--text-muted); margin-bottom:6px;">100 Hz</div>
+            <input type="range" id="eqLow" min="-12" max="12" step="0.5" value="0" style="width:100%; accent-color:var(--accent-cyan);" />
+            <div id="eqLowVal" style="font-family:var(--font-mono); font-size:12px; font-weight:700; margin-top:4px;">0.0 dB</div>
+          </div>
+
+          <div class="eq-band-box">
+            <div style="font-size:11px; font-weight:800; color:var(--accent-amber);">MID BELL</div>
+            <div style="font-size:10px; color:var(--text-muted); margin-bottom:6px;">1.2 kHz</div>
+            <input type="range" id="eqMid" min="-12" max="12" step="0.5" value="0" style="width:100%; accent-color:var(--accent-amber);" />
+            <div id="eqMidVal" style="font-family:var(--font-mono); font-size:12px; font-weight:700; margin-top:4px;">0.0 dB</div>
+          </div>
+
+          <div class="eq-band-box">
+            <div style="font-size:11px; font-weight:800; color:var(--accent-emerald);">HIGH SHELF</div>
+            <div style="font-size:10px; color:var(--text-muted); margin-bottom:6px;">8.0 kHz</div>
+            <input type="range" id="eqHigh" min="-12" max="12" step="0.5" value="0" style="width:100%; accent-color:var(--accent-emerald);" />
+            <div id="eqHighVal" style="font-family:var(--font-mono); font-size:12px; font-weight:700; margin-top:4px;">0.0 dB</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 3: HOST BRIDGE & NETWORK SETUP
+         ====================================================================== -->
+    <section id="view-bridge" class="view-section" aria-label="Host Bridge Setup">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Digital Console &amp; OSC Bridge</span>
+          <span id="bridgeBadge" style="font-size:11px; font-weight:800; color:var(--accent-amber);">SIMULATED</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="field-group">
+            <label class="field-label" for="consoleProtocol">Mixer Protocol</label>
+            <select id="consoleProtocol" class="field-input">
+              <option value="x32">Behringer X32 / M32 (Port 10023)</option>
+              <option value="xr18">Behringer XR18 / MR18 (Port 10024)</option>
+              <option value="wing">Behringer WING (Port 2223)</option>
+              <option value="sq">Allen &amp; Heath SQ Series (Port 51325)</option>
+              <option value="ui24r">Soundcraft Ui24R (WebSocket Native)</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="mixerIp">Console Wi-Fi IP Address</label>
+            <input type="text" id="mixerIp" class="field-input" value="192.168.1.50" placeholder="192.168.1.50" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="oscPort">Console OSC / UDP Port</label>
+            <input type="number" id="oscPort" class="field-input" value="10023" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="wsBridgeUrl">Local WebSocket Bridge URL</label>
+            <input type="text" id="wsBridgeUrl" class="field-input" value="ws://192.168.1.100:8080" />
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+          <button type="button" id="btnConnectBridge" class="btn btn-amber" style="flex:1;">Connect Bridge</button>
+          <button type="button" id="btnDisconnectBridge" class="btn" style="flex:1;">Disconnect / Demo</button>
+        </div>
+      </div>
+
+      <!-- Live OSC Packet Monitor -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Live OSC Telemetry Stream</span>
+          <button type="button" id="btnClearLog" class="btn" style="padding:4px 9px; font-size:11px;">Clear</button>
+        </div>
+        <div id="oscLog" class="osc-log">
+          <div>[SYS] SOL IEM v2 OSC Engine initialized. Move any fader to inspect packets.</div>
+        </div>
+      </div>
+
+      <!-- Node.js OSC-to-WebSocket Bridge Script -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Node.js OSC ↔ WebSocket Relay</span>
+          <button type="button" id="btnCopyBridgeCode" class="btn btn-emerald" style="padding:5px 10px; font-size:11px;">Copy Bridge Code</button>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary);">
+          Run on a stage laptop or Android Termux (<code style="color:var(--accent-amber);">npm i osc ws</code>) on the mixer's router to connect all band phones simultaneously:
+        </div>
+        <pre id="bridgeScriptCode" class="code-block">// sol-iem-bridge.js — Zero-latency OSC/UDP to WebSocket Relay
+const osc = require("osc");
+const WebSocket = require("ws");
+          const MIXER_IP = process.env.MIXER_IP || "192.168.1.50";
+const MIXER_PORT = Number(process.env.MIXER_PORT || 10023);
+const WS_PORT = Number(process.env.WS_PORT || 8080);
+
+const udpPort = new osc.UDPPort({
+  localAddress: "0.0.0.0",
+  localPort: 0,
+  remoteAddress: MIXER_IP,
+  remotePort: MIXER_PORT,
+  metadata: true
+});
+
+udpPort.open();
+const wss = new WebSocket.Server({ port: WS_PORT });
+
+wss.on("connection", (ws) => {
+  ws.on("message", (raw) => {
+    try {
+      const msg = JSON.parse(raw);
+      if (msg.address) {
+        udpPort.send({
+          address: msg.address,
+          args: msg.args || []
+        });
+      }
+    } catch (e) {
+      console.error("Invalid packet:", e.message);
+    }
+  });
+});
+
+console.log(`SOL IEM Bridge listening on ws://0.0.0.0:${WS_PORT} -> ${MIXER_IP}:${MIXER_PORT}`);</pre>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 4: AUDIO & HEADPHONE CHECK (Web Audio API)
+         ====================================================================== -->
+    <section id="view-test" class="view-section" aria-label="Audio and Headphone Test">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">IEM Driver &amp; Stereo Pan Check</span>
+          <button type="button" id="btnStopAudio" class="btn btn-crimson" style="padding:5px 10px; font-size:11px;">■ Stop All</button>
+        </div>
+        <p style="font-size:12px; color:var(--text-secondary); margin-top:0; margin-bottom:12px;">
+          Verify left/right earpieces, driver seal, and stereo imaging directly from your phone before soundcheck.
+        </p>
+
+        <div class="test-grid">
+          <button type="button" class="test-pad" data-test="left">
+            <div class="test-pad-title" style="color:var(--accent-cyan);">◀ LEFT EAR</div>
+            <div class="test-pad-sub">440 Hz Pulse (L Only)</div>
+          </button>
+
+          <button type="button" class="test-pad" data-test="right">
+            <div class="test-pad-title" style="color:var(--accent-amber);">RIGHT EAR ▶</div>
+            <div class="test-pad-sub">554 Hz Pulse (R Only)</div>
+          </button>
+
+          <button type="button" class="test-pad" data-test="pink">
+            <div class="test-pad-title" style="color:var(--accent-emerald);">PINK NOISE</div>
+            <div class="test-pad-sub">Seal &amp; Frequency Balance</div>
+          </button>
+
+          <button type="button" class="test-pad" data-test="click">
+            <div class="test-pad-title" style="color:#f472b6;">120 BPM CLICK</div>
+            <div class="test-pad-sub">Accented Stage Metronome</div>
+          </button>
+        </div>
+
+        <div class="field-group" style="margin-top:14px;">
+          <div style="display:flex; justify-content:space-between;">
+            <label class="field-label" for="testGain">Test Generator Safe Level</label>
+            <span id="testGainLabel" style="font-family:var(--font-mono); font-size:11px; color:var(--accent-emerald);">25% (Safe)</span>
+          </div>
+          <input type="range" id="testGain" min="0.05" max="0.6" step="0.05" value="0.25" style="width:100%; accent-color:var(--accent-emerald);" />
+        </div>
+      </div>
+    </section>
+    </main>
+
+  <!-- BOTTOM SEGMENTED NAVIGATION BAR -->
+  <nav class="bottom-nav" role="tablist" aria-label="Primary Navigation">
+    <button type="button" class="nav-btn active" data-target="view-mixer" role="tab" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+        <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+        <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+        <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+        <line x1="17" y1="16" x2="23" y2="16"></line>
+      </svg>
+      <span>Mixer</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-target="view-moreme" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+      </svg>
+      <span>More Me &amp; EQ</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-target="view-bridge" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+        <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+      <span>Host Bridge</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-target="view-test" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+        <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
+      </svg>
+      <span>Audio Test</span>
+    </button>
+  </nav>
+
+  <script>
+    /* ==========================================================================
+       SOL IEM v2 — STATE & ARCHITECTURE
+       ========================================================================== */
+    const STORAGE_KEY = "sol_iem_v2_state";
+
+    const DEFAULT_CHANNELS = [
+      { id: 1, name: "Kick", fader: 0.78, pan: 0, mute: false, solo: false },
+      { id: 2, name: "Snare", fader: 0.75, pan: -5, mute: false, solo: false },
+      { id: 3, name: "Overheads / Toms", fader: 0.65, pan: 0, mute: false, solo: false },
+      { id: 4, name: "Bass", fader: 0.76, pan: 0, mute: false, solo: false },
+      { id: 5, name: "Acoustic / Keys", fader: 0.68, pan: -22, mute: false, solo: false },
+      { id: 6, name: "Electric Guitar", fader: 0.70, pan: 24, mute: false, solo: false },
+      { id: 7, name: "Lead Vocal", fader: 0.80, pan: 0, mute: false, solo: false },
+      { id: 8, name: "Click & Backing Tracks", fader: 0.72, pan: -15, mute: false, solo: false }
+    ];
+
+    const BUS_NAMES = {
+      "1": "Drums Bus",
+      "2": "Vocals Bus",
+      "3": "Guitar Bus",
+      "4": "Keys Bus",
+      "5": "Bass Bus",
+      "6": "Click/Tracks Bus"
+    };
+
+    const PRESETS = {
+      default: [0.78, 0.75, 0.65, 0.76, 0.68, 0.70, 0.80, 0.72],
+      drummer: [0.86, 0.82, 0.74, 0.80, 0.55, 0.58, 0.68, 0.85],
+      vocal:   [0.62, 0.60, 0.50, 0.66, 0.74, 0.64, 0.88, 0.70],
+      guitar:  [0.70, 0.68, 0.56, 0.72, 0.60, 0.86, 0.74, 0.78]
+    };
+
+    let state = {
+      bus: "1",
+      masterFader: 0.75,
+      limiter: true,
+      moreMeDb: 0,
+      primaryChannelId: 1,
+      baseSnapshotBeforeMoreMe: null,
+      eq: { low: 0, mid: 0, high: 0 },
+      channels: JSON.parse(JSON.stringify(DEFAULT_CHANNELS)),
+      customPreset: null,
+      bridge: {
+        protocol: "x32",
+        mixerIp: "192.168.1.50",
+        oscPort: 10023,
+        wsUrl: "ws://192.168.1.100:8080"
+      }
+    };
+
+    let wsConnection = null;
+    let isBridgeConnected = false;
+
+    // Load saved state safely
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        state = { ...state, ...parsed };
+      }
+    } catch (err) {
+      console.warn("LocalStorage unavailable, running in memory.");
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) { /* ignore quota errors */ }
+    }
+
+    /* ==========================================================================
+       UTILITIES: dB CONVERSION, TOAST, & OSC PACKET DISPATCHER
+       ========================================================================== */
+    function faderToDb(norm) {
+      if (norm <= 0.005) return "-∞ dB";
+      // 0.75 = 0.0 dB, 1.0 = +10.0 dB, 0.0 = -60 dB
+      let db;
+      if (norm >= 0.75) {
+        db = ((norm - 0.75) / 0.25) * 10;
+      } else {
+        db = ((norm - 0.75) / 0.75) * 60;
+      }
+      const sign = db > 0.05 ? "+" : "";
+      return `${sign}${db.toFixed(1)} dB`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function formatOscAddress(chId, param) {
+      const chPad = String(chId).padStart(2, "0");
+      const busPad = String(state.bus).padStart(2, "0");
+      const proto = state.bridge.protocol;
+
+      if (proto === "x32" || proto === "xr18") {
+        if (param === "level") return `/ch/${chPad}/mix/${busPad}/level`;
+        if (param === "pan") return `/ch/${chPad}/mix/${busPad}/pan`;
+        if (param === "mute") return `/ch/${chPad}/mix/${busPad}/on`;
+      } else if (proto === "wing") {
+        return `/ch/${chId}/send/${state.bus}/${param === "level" ? "lvl" : param}`;
+      } else if (proto === "sq") {
+        return `/scene/ch/${chId}/aux/${state.bus}/${param}`;
+      } else {
+        return `SETD^i.${chId - 1}.aux.${state.bus - 1}.${param}`;
+      }
+      return `/ch/${chPad}/mix/${busPad}/${param}`;
+    }
+
+    function sendOscMessage(address, value) {
+      const logBox = document.getElementById("oscLog");
+      if (logBox) {
+        const line = document.createElement("div");
+        const valStr = typeof value === "number" ? value.toFixed(3) : value;
+        line.textContent = `> ${address}  ${valStr}`;
+        logBox.appendChild(line);
+        while (logBox.children.length > 45) {
+          logBox.removeChild(logBox.firstChild);
+        }
+        logBox.scrollTop = logBox.scrollHeight;
+      }
+
+      if (wsConnection && wsConnection.readyState === WebSocket.OPEN) {
+        wsConnection.send(JSON.stringify({
+          address,
+          args: [{ type: typeof value === "number" ? "f" : "i", value }]
+        }));
+      }
+    }
+
+    /* ==========================================================================
+       TAB NAVIGATION (Rock-Solid Click + Pointer Handling)
+       ========================================================================== */
+    const navButtons = document.querySelectorAll(".nav-btn");
+    const viewSections = document.querySelectorAll(".view-section");
+
+    function switchTab(targetId) {
+      navButtons.forEach((btn) => {
+        const isMatch = btn.getAttribute("data-target") === targetId;
+        btn.classList.toggle("active", isMatch);
+        btn.setAttribute("aria-selected", isMatch ? "true" : "false");
+      });
+
+      viewSections.forEach((sec) => {
+        sec.classList.toggle("active", sec.id === targetId);
+      });
+
+      if (targetId === "view-moreme") {
+        requestAnimationFrame(drawEqCurve);
+      }
+    }
+
+    navButtons.forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const target = btn.getAttribute("data-target");
+        if (target) switchTab(target);
+      });
+    });
+
+    /* ==========================================================================
+       BUS SELECTOR
+       ========================================================================== */
+    const busSelector = document.getElementById("busSelector");
+    const activeMusicianTag = document.getElementById("activeMusicianTag");
+
+    busSelector.value = state.bus;
+    activeMusicianTag.textContent = BUS_NAMES[state.bus] || "Personal Mix";
+
+    busSelector.addEventListener("change", () => {
+      state.bus = busSelector.value;
+      activeMusicianTag.textContent = BUS_NAMES[state.bus] || "Personal Mix";
+      saveState();
+      showToast(`Switched to ${BUS_NAMES[state.bus]}`);
+      sendOscMessage(`/bus/${String(state.bus).padStart(2, "0")}/config/name`, BUS_NAMES[state.bus]);
+    });
+
+    /* ==========================================================================
+       RENDER & INTERACT WITH 8-CHANNEL MIXER STRIPS
+       ========================================================================== */
+    const channelListEl = document.getElementById("channelList");
+
+    function renderChannels() {
+      channelListEl.innerHTML = "";
+      const anySolo = state.channels.some((c) => c.solo);
+
+      state.channels.forEach((ch) => {
+        const pct = Math.round(ch.fader * 100);
+        const isEffectivelyMuted = ch.mute || (anySolo && !ch.solo);
+
+        const strip = document.createElement("div");
+        strip.className = `ch-strip${isEffectivelyMuted ? " is-muted" : ""}${ch.solo ? " is-solo" : ""}`;
+        strip.dataset.id = ch.id;
+
+        const panText = ch.pan === 0 ? "C" : ch.pan < 0 ? `L${Math.abs(ch.pan)}` : `R${ch.pan}`;
+
+        strip.innerHTML = `
+          <div class="ch-header">
+            <div class="ch-identity">
+              <span class="ch-num">CH ${String(ch.id).padStart(2, "0")}</span>
+              <span class="ch-name">${ch.name}</span>
+            </div>
+            <div class="ch-controls">
+              <span class="ch-db" id="db-${ch.id}">${faderToDb(ch.fader)}</span>
+              <button type="button" class="ch-btn ${ch.mute ? "mute-active" : ""}" data-action="mute" data-id="${ch.id}" aria-label="Mute ${ch.name}">M</button>
+              <button type="button" class="ch-btn ${ch.solo ? "solo-active" : ""}" data-action="solo" data-id="${ch.id}" aria-label="Solo ${ch.name}">S</button>
+            </div>
+          </div>
+
+          <div class="fader-track" data-fader-id="${ch.id}" role="slider" aria-label="${ch.name} Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+            <div class="vu-fill" id="vu-${ch.id}"></div>
+            <div class="unity-mark"></div>
+            <div class="fader-fill" id="fill-${ch.id}" style="width:${pct}%;"></div>
+            <div class="fader-thumb" id="thumb-${ch.id}" style="left:${pct}%;"></div>
+          </div>
+
+          <div class="pan-row">
+            <span>L</span>
+            <input type="range" class="pan-slider" data-pan-id="${ch.id}" min="-50" max="50" step="1" value="${ch.pan}" aria-label="${ch.name} Stereo Pan" />
+            <span>R</span>
+            <span class="pan-val" id="panval-${ch.id}">${panText}</span>
+          </div>
+        `;
+
+        channelListEl.appendChild(strip);
+      });
+
+      attachFaderPointerEvents();
+    }
+
+    function updateChannelFaderVisual(chId, normValue) {
+      const pct = Math.max(0, Math.min(100, normValue * 100));
+      const fill = document.getElementById(`fill-${chId}`);
+      const thumb = document.getElementById(`thumb-${chId}`);
+      const db = document.getElementById(`db-${chId}`);
+      if (fill) fill.style.width = `${pct}%`;
+      if (thumb) thumb.style.left = `${pct}%`;
+      if (db) db.textContent = faderToDb(normValue);
+    }
+
+    function updateMasterVisual() {
+      const pct = Math.round(state.masterFader * 100);
+      document.getElementById("masterFill").style.width = `${pct}%`;
+      document.getElementById("masterThumb").style.left = `${pct}%`;
+      document.getElementById("masterDbReadout").textContent = faderToDb(state.masterFader);
+    }
+
+    function attachFaderPointerEvents() {
+      const tracks = document.querySelectorAll(".fader-track");
+
+      tracks.forEach((track) => {
+        let isDragging = false;
+
+        const computeFromEvent = (clientX) => {
+          const rect = track.getBoundingClientRect();
+          const raw = (clientX - rect.left) / rect.width;
+          return Math.max(0, Math.min(1, raw));
+        };
+
+        const applyValue = (norm) => {
+          const masterAttr = track.getAttribute("data-channel");
+          if (masterAttr === "master") {
+            state.masterFader = norm;
+            updateMasterVisual();
+            sendOscMessage(`/bus/${String(state.bus).padStart(2, "0")}/mix/fader`, norm);
+          } else {
+            const chId = Number(track.getAttribute("data-fader-id"));
+            const ch = state.channels.find((c) => c.id === chId);
+            if (ch) {
+              ch.fader = norm;
+              updateChannelFaderVisual(chId, norm);
+              sendOscMessage(formatOscAddress(chId, "level"), norm);
+            }
+          }
+        };
+
+        track.addEventListener("pointerdown", (e) => {
+          isDragging = true;
+          track.setPointerCapture(e.pointerId);
+          applyValue(computeFromEvent(e.clientX));
+        });
+
+        track.addEventListener("pointermove", (e) => {
+          if (!isDragging) return;
+          applyValue(computeFromEvent(e.clientX));
+        });
+
+        const stopDrag = (e) => {
+          if (!isDragging) return;
+          isDragging = false;
+          if (track.hasPointerCapture(e.pointerId)) {
+            track.releasePointerCapture(e.pointerId);
+          }
+          saveState();
+        };
+
+        track.addEventListener("pointerup", stopDrag);
+        track.addEventListener("pointercancel", stopDrag);
+      });
+    }
+
+    // Delegated Mute / Solo / Pan Handlers
+    channelListEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".ch-btn");
+      if (!btn) return;
+      const chId = Number(btn.getAttribute("data-id"));
+      const action = btn.getAttribute("data-action");
+      const ch = state.channels.find((c) => c.id === chId);
+      if (!ch) return;
+
+      if (action === "mute") {
+        ch.mute = !ch.mute;
+        sendOscMessage(formatOscAddress(chId, "mute"), ch.mute ? 0 : 1);
+      } else if (action === "solo") {
+        ch.solo = !ch.solo;
+        sendOscMessage(`/ch/${String(chId).padStart(2, "0")}/solo`, ch.solo ? 1 : 0);
+      }
+      saveState();
+      renderChannels();
+    });
+
+    channelListEl.addEventListener("input", (e) => {
+      const slider = e.target.closest(".pan-slider");
+      if (!slider) return;
+      const chId = Number(slider.getAttribute("data-pan-id"));
+      const val = Number(slider.value);
+      const ch = state.channels.find((c) => c.id === chId);
+      if (!ch) return;
+
+      ch.pan = val;
+      const label = document.getElementById(`panval-${chId}`);
+      if (label) {
+        label.textContent = val === 0 ? "C" : val < 0 ? `L${Math.abs(val)}` : `R${val}`;
+      }
+      sendOscMessage(formatOscAddress(chId, "pan"), (val + 50) / 100);
+      saveState();
+    });
+    // Limiter Toggle
+    const btnLimiter = document.getElementById("btnLimiter");
+    function updateLimiterUI() {
+      btnLimiter.classList.toggle("engaged", state.limiter);
+      btnLimiter.innerHTML = state.limiter ? "<span>🛡️ LIMITER ON</span>" : "<span>⚠️ LIMITER OFF</span>";
+    }
+    btnLimiter.addEventListener("click", () => {
+      state.limiter = !state.limiter;
+      updateLimiterUI();
+      saveState();
+      showToast(state.limiter ? "Brickwall Ear Protection Engaged" : "Safety Limiter Bypassed");
+      sendOscMessage(`/bus/${String(state.bus).padStart(2, "0")}/dyn/on`, state.limiter ? 1 : 0);
+    });
+
+    /* ==========================================================================
+       SCENE PRESETS
+       ========================================================================== */
+    const presetStrip = document.getElementById("presetStrip");
+
+    presetStrip.addEventListener("click", (e) => {
+      const chip = e.target.closest(".preset-chip");
+      if (!chip) return;
+      const key = chip.getAttribute("data-preset");
+
+      if (key === "custom") {
+        if (!state.customPreset) {
+          showToast("No custom mix saved yet — tap 'Save Custom'");
+          return;
+        }
+        state.channels.forEach((ch, idx) => {
+          ch.fader = state.customPreset[idx] ?? ch.fader;
+        });
+      } else if (PRESETS[key]) {
+        state.channels.forEach((ch, idx) => {
+          ch.fader = PRESETS[key][idx];
+          ch.mute = false;
+          ch.solo = false;
+        });
+      }
+
+      document.querySelectorAll(".preset-chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      saveState();
+      renderChannels();
+      showToast(`Loaded "${chip.textContent}"`);
+    });
+
+    document.getElementById("btnSaveUserScene").addEventListener("click", () => {
+      state.customPreset = state.channels.map((c) => c.fader);
+      saveState();
+      showToast("Saved current mix to ★ My Saved Mix");
+    });
+
+    document.getElementById("btnResetMix").addEventListener("click", () => {
+      state.channels.forEach((c) => {
+        c.fader = 0.75;
+        c.mute = false;
+        c.solo = false;
+        c.pan = 0;
+      });
+      state.masterFader = 0.75;
+      updateMasterVisual();
+      saveState();
+      renderChannels();
+      showToast("All channels reset to 0.0 dB Unity");
+    });
+
+    /* ==========================================================================
+       MORE ME & 3-BAND EQ CANVAS
+       ========================================================================== */
+    const myPrimaryChannelSelect = document.getElementById("myPrimaryChannel");
+    const moreMeSlider = document.getElementById("moreMeSlider");
+    const moreMeVal = document.getElementById("moreMeVal");
+
+    state.channels.forEach((ch) => {
+      const opt = document.createElement("option");
+      opt.value = ch.id;
+      opt.textContent = `CH ${String(ch.id).padStart(2, "0")} — ${ch.name}`;
+      myPrimaryChannelSelect.appendChild(opt);
+    });
+
+    myPrimaryChannelSelect.value = state.primaryChannelId;
+    moreMeSlider.value = state.moreMeDb;
+    moreMeVal.textContent = `+${Number(state.moreMeDb).toFixed(1)} dB`;
+
+    myPrimaryChannelSelect.addEventListener("change", () => {
+      state.primaryChannelId = Number(myPrimaryChannelSelect.value);
+      state.baseSnapshotBeforeMoreMe = null;
+      moreMeSlider.value = 0;
+      state.moreMeDb = 0;
+      moreMeVal.textContent = "+0.0 dB";
+      saveState();
+    });
+
+    moreMeSlider.addEventListener("input", () => {
+      const boostDb = Number(moreMeSlider.value);
+      if (!state.baseSnapshotBeforeMoreMe) {
+        state.baseSnapshotBeforeMoreMe = state.channels.map((c) => c.fader);
+      }
+
+      state.moreMeDb = boostDb;
+      moreMeVal.textContent = `+${boostDb.toFixed(1)} dB`;
+
+      const ratio = boostDb / 12; // 0 to 1
+      state.channels.forEach((ch, idx) => {
+        const base = state.baseSnapshotBeforeMoreMe[idx];
+        if (ch.id === state.primaryChannelId) {
+          ch.fader = Math.min(1, base + ratio * 0.16);
+        } else {
+          ch.fader = Math.max(0.15, base * (1 - ratio * 0.42));
+        }
+        sendOscMessage(formatOscAddress(ch.id, "level"), ch.fader);
+      });
+
+      renderChannels();
+      saveState();
+    });
+
+    // 3-Band EQ Controls & Frequency Response Visualizer
+    const eqLow = document.getElementById("eqLow");
+    const eqMid = document.getElementById("eqMid");
+    const eqHigh = document.getElementById("eqHigh");
+
+    eqLow.value = state.eq.low;
+    eqMid.value = state.eq.mid;
+    eqHigh.value = state.eq.high;
+
+    function updateEqReadouts() {
+      const fmt = (v) => `${v > 0 ? "+" : ""}${Number(v).toFixed(1)} dB`;
+      document.getElementById("eqLowVal").textContent = fmt(state.eq.low);
+      document.getElementById("eqMidVal").textContent = fmt(state.eq.mid);
+      document.getElementById("eqHighVal").textContent = fmt(state.eq.high);
+    }
+
+    function drawEqCurve() {
+      const canvas = document.getElementById("eqCanvas");
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const midY = h / 2;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid lines
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+      ctx.lineWidth = 1;
+      [0.25, 0.5, 0.75].forEach((p) => {
+        ctx.beginPath();
+        ctx.moveTo(0, h * p);
+        ctx.lineTo(w, h * p);
+        ctx.stroke();
+      });
+
+      // Frequency curve synthesis
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 3) {
+        const normX = x / w; // 0 (20Hz) -> 1 (20kHz)
+        const lowContrib = state.eq.low * (1 / (1 + Math.exp((normX - 0.25) * 14)));
+        const midContrib = state.eq.mid * Math.exp(-Math.pow((normX - 0.54) / 0.16, 2));
+        const highContrib = state.eq.high * (1 / (1 + Math.exp(-(normX - 0.76) * 14)));
+
+        const totalDb = lowContrib + midContrib + highContrib;
+        const y = midY - (totalDb / 15) * (h * 0.42);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Fill under curve
+      ctx.lineTo(w, midY);
+      ctx.lineTo(0, midY);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
+      ctx.fill();
+    }
+
+    [eqLow, eqMid, eqHigh].forEach((slider) => {
+      slider.addEventListener("input", () => {
+        state.eq.low = Number(eqLow.value);
+        state.eq.mid = Number(eqMid.value);
+        state.eq.high = Number(eqHigh.value);
+        updateEqReadouts();
+        drawEqCurve();
+        saveState();
+        sendOscMessage(`/bus/${String(state.bus).padStart(2, "0")}/eq/gain`, `${state.eq.low},${state.eq.mid},${state.eq.high}`);
+      });
+    });
+
+    document.getElementById("btnResetEq").addEventListener("click", () => {
+      state.eq = { low: 0, mid: 0, high: 0 };
+      eqLow.value = 0;
+      eqMid.value = 0;
+      eqHigh.value = 0;
+      updateEqReadouts();
+      drawEqCurve();
+      saveState();
+      showToast("Personal Bus EQ Flattened");
+    });
+
+    window.addEventListener("resize", drawEqCurve);
+
+    /* ==========================================================================
+       HOST BRIDGE & WEBSOCKET CONNECTION
+       ========================================================================== */
+    const protocolSelect = document.getElementById("consoleProtocol");
+    const mixerIpInput = document.getElementById("mixerIp");
+    const oscPortInput = document.getElementById("oscPort");
+    const wsBridgeUrlInput = document.getElementById("wsBridgeUrl");
+    const statusPill = document.getElementById("statusPill");
+    const statusText = document.getElementById("statusText");
+    const bridgeBadge = document.getElementById("bridgeBadge");
+
+    protocolSelect.value = state.bridge.protocol;
+    mixerIpInput.value = state.bridge.mixerIp;
+    oscPortInput.value = state.bridge.oscPort;
+    wsBridgeUrlInput.value = state.bridge.wsUrl;
+
+    protocolSelect.addEventListener("change", () => {
+      const p = protocolSelect.value;
+      const defaultPorts = { x32: 10023, xr18: 10024, wing: 2223, sq: 51325, ui24r: 80 };
+      oscPortInput.value = defaultPorts[p] || 10023;
+      state.bridge.protocol = p;
+      state.bridge.oscPort = Number(oscPortInput.value);
+      saveState();
+    });
+
+    function setConnectionStatus(connected, label) {
+      isBridgeConnected = connected;
+      statusPill.classList.toggle("connected", connected);
+      statusText.textContent = label;
+      bridgeBadge.textContent = connected ? "BRIDGE LIVE" : "SIMULATED";
+      bridgeBadge.style.color = connected ? "var(--accent-emerald)" : "var(--accent-amber)";
+    }
+
+    document.getElementById("btnConnectBridge").addEventListener("click", () => {
+      state.bridge.mixerIp = mixerIpInput.value.trim();
+      state.bridge.oscPort = Number(oscPortInput.value);
+      state.bridge.wsUrl = wsBridgeUrlInput.value.trim();
+      saveState();
+
+      if (wsConnection) {
+        try { wsConnection.close(); } catch (e) {}
+      }
+
+      try {
+        showToast("Connecting to WebSocket Bridge...");
+        wsConnection = new WebSocket(state.bridge.wsUrl);
+
+        wsConnection.onopen = () => {
+          setConnectionStatus(true, "Bridge Live");
+          showToast("Connected to Local OSC Bridge!");
+          sendOscMessage("/xremote", 1);
+        };
+
+        wsConnection.onerror = () => {
+          setConnectionStatus(false, "Bridge Ready");
+          showToast("Bridge offline — Running in Demo Mode");
+        };
+
+        wsConnection.onclose = () => {
+          setConnectionStatus(false, "Demo Mode");
+        };
+      } catch (err) {
+        setConnectionStatus(false, "Demo Mode");
+        showToast("Invalid WebSocket URL — Using Demo Mode");
+      }
+    });
+
+    document.getElementById("btnDisconnectBridge").addEventListener("click", () => {
+      if (wsConnection) {
+        try { wsConnection.close(); } catch (e) {}
+        wsConnection = null;
+      }
+      setConnectionStatus(false, "Demo Mode");
+      showToast("Switched to Offline Demo Mode");
+    });
+
+    document.getElementById("btnClearLog").addEventListener("click", () => {
+      document.getElementById("oscLog").innerHTML = "<div>[SYS] Log cleared.</div>";
+    });
+
+    document.getElementById("btnCopyBridgeCode").addEventListener("click", () => {
+      const code = document.getElementById("bridgeScriptCode").textContent;
+      const temp = document.createElement("textarea");
+      temp.value = code;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand("copy");
+        showToast("Copied sol-iem-bridge.js to clipboard!");
+      } catch (e) {
+        showToast("Select and copy the script block manually.");
+      }
+      document.body.removeChild(temp);
+    });
+
+    /* ==========================================================================
+       WEB AUDIO API — HEADPHONE & STEREO PHASE CHECK GENERATOR
+       ========================================================================== */
+    let audioCtx = null;
+    let activeTestNodes = [];
+    let clickTimer = null;
+    let currentTestMode = null;
+
+    function stopAllAudioTests() {
+      if (clickTimer) {
+        clearInterval(clickTimer);
+        clickTimer = null;
+      }
+      activeTestNodes.forEach((n) => {
+        try { if (n.stop) n.stop(); } catch (e) {}
+        try { if (n.disconnect) n.disconnect(); } catch (e) {}
+      });
+      activeTestNodes = [];
+      currentTestMode = null;
+      document.querySelectorAll(".test-pad").forEach((p) => p.classList.remove("playing"));
+    }
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function startAudioTest(mode) {
+      if (currentTestMode === mode) {
+        stopAllAudioTests();
+        return;
+      }
+      stopAllAudioTests();
+      ensureAudioContext();
+      currentTestMode = mode;
+
+      const pad = document.querySelector(`.test-pad[data-test="${mode}"]`);
+      if (pad) pad.classList.add("playing");
+
+      const masterGainVal = Number(document.getElementById("testGain").value) * 0.4;
+      const gainNode = audioCtx.createGain();
+      gainNode.gain.value = masterGainVal;
+      gainNode.connect(audioCtx.destination);
+      activeTestNodes.push(gainNode);
+
+      if (mode === "left" || mode === "right") {
+        const osc = audioCtx.createOscillator();
+        const panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+        osc.type = "sine";
+        osc.frequency.value = mode === "left" ? 440 : 554.37;
+
+        if (panner) {
+          panner.pan.value = mode === "left" ? -1 : 1;
+          osc.connect(panner);
+          panner.connect(gainNode);
+          activeTestNodes.push(panner);
+        } else {
+          osc.connect(gainNode);
+        }
+        osc.start();
+        activeTestNodes.push(osc);
+      } else if (mode === "pink") {
+        const bufferSize = audioCtx.sampleRate * 2;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const output = buffer.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
+          b6 = white * 0.115926;
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+        noise.connect(gainNode);
+        noise.start();
+        activeTestNodes.push(noise);
+      } else if (mode === "click") {
+        let beat = 0;
+        const playBeat = () => {
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = beat % 4 === 0 ? 1320 : 880;
+          env.gain.setValueAtTime(masterGainVal * 1.4, audioCtx.currentTime);
+          env.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.07);
+          osc.connect(env);
+          env.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.08);
+          beat++;
+        };
+        playBeat();
+        clickTimer = setInterval(playBeat, 500); // 120 BPM
+      }
+    }
+
+    document.querySelectorAll(".test-pad").forEach((pad) => {
+      pad.addEventListener("click", () => {
+        startAudioTest(pad.getAttribute("data-test"));
+      });
+    });
+
+    document.getElementById("btnStopAudio").addEventListener("click", () => {
+      stopAllAudioTests();
+      showToast("Audio test generator stopped");
+    });
+
+    document.getElementById("testGain").addEventListener("input", (e) => {
+      const pct = Math.round(Number(e.target.value) * 100);
+      document.getElementById("testGainLabel").textContent = `${pct}% (${pct <= 35 ? "Safe" : "Loud"})`;
+    });
+
+    /* ==========================================================================
+       REAL-TIME STAGE SIGNAL METER ANIMATION LOOP
+       ========================================================================== */
+    function animateMeters() {
+      const anySolo = state.channels.some((c) => c.solo);
+      const t = performance.now() * 0.004;
+      let masterSum = 0;
+
+      state.channels.forEach((ch, i) => {
+        const vuEl = document.getElementById(`vu-${ch.id}`);
+        if (!vuEl) return;
+
+        const muted = ch.mute || (anySolo && !ch.solo);
+        if (muted || ch.fader <= 0.01) {
+          vuEl.style.width = "0%";
+          return;
+        }
+
+        // Rhythmic stage signal simulation weighted by fader level
+        const pulse = Math.abs(Math.sin(t * (1.2 + i * 0.27) + i * 1.7));
+        const transient = (i === 0 || i === 1 || i === 7) ? Math.pow(pulse, 3) : pulse * 0.85;
+        const levelPct = Math.min(98, ch.fader * (35 + transient * 62));
+        vuEl.style.width = `${levelPct.toFixed(1)}%`;
+        masterSum += levelPct;
+      });
+
+      const masterVu = document.getElementById("masterVu");
+      if (masterVu) {
+        const avg = (masterSum / state.channels.length) * state.masterFader;
+        const capped = state.limiter ? Math.min(88, avg * 1.25) : Math.min(100, avg * 1.35);
+        masterVu.style.width = `${capped.toFixed(1)}%`;
+      }
+
+      requestAnimationFrame(animateMeters);
+    }
+
+    /* ==========================================================================
+       INITIALIZE APP ON LOAD
+       ========================================================================== */
+    window.addEventListener("DOMContentLoaded", () => {
+      updateMasterVisual();
+      updateLimiterUI();
+      renderChannels();
+      updateEqReadouts();
+      drawEqCurve();
+      requestAnimationFrame(animateMeters);
+    });
+  </script>
+</body>
+</html>
