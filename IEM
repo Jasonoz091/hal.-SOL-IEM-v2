@@ -1,0 +1,369 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>X32 Wireless Vocal Monitor</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101827;color:white;
+ font-family:Arial,sans-serif
+}
+header{
+ background:#17243a;padding:18px;text-align:center
+}
+header h2{margin:0;font-size:21px}
+header p{color:#a9b6ca;font-size:12px}
+main{max-width:650px;margin:auto;padding:15px}
+.card{
+ background:#1b2940;padding:17px;
+ border-radius:15px;margin-bottom:15px
+}
+button{
+ border:0;padding:13px;border-radius:9px;
+ font-weight:bold;cursor:pointer
+}
+.primary{background:#2878f0;color:white}
+.success{background:#168b61;color:white}
+.danger{background:#dc3535;color:white}
+.secondary{background:#34445d;color:white}
+input{
+ width:100%;padding:12px;margin:8px 0;
+ border-radius:8px;border:1px solid #53647c;
+ background:#101827;color:white
+}
+.row{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:10px;flex-wrap:wrap
+}
+.small{font-size:12px;color:#a9b6ca}
+.status{font-size:13px;color:#4ee1a5}
+.scanner{
+ text-align:center;padding:22px;
+ background:#253650;border-radius:12px
+}
+.scanner button{width:100%;margin:5px 0}
+.tabs{display:flex;gap:8px;margin-bottom:15px}
+.tabs button{flex:1}
+.hidden{display:none}
+.singer{
+ background:#253650;padding:12px;
+ border-radius:10px;margin:8px 0
+}
+.warning{
+ background:#4a3514;color:#ffe3a0;
+ padding:12px;border-radius:9px;
+ font-size:12px;line-height:1.5
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>🎧 X32 Wireless Vocal Monitor</h2>
+<p>Owner Admin · X32 IP Scanner · 10 Singers</p>
+</header>
+
+<main>
+
+<div class="warning">
+The IP scanner uses a companion-service connection.
+A browser alone cannot perform unrestricted LAN scanning
+or send X32 UDP/OSC packets.
+</div>
+
+<div class="tabs">
+<button class="primary" onclick="showPage('admin')">ADMIN</button>
+<button class="primary" onclick="showPage('singer')">SINGER</button>
+</div>
+
+<section id="admin">
+
+<!-- X32 SCANNER -->
+
+<div class="card">
+<h3>🔍 X32 Automatic IP Scanner</h3>
+
+<div class="scanner">
+<div style="font-size:38px">📡</div>
+<h3>Find Behringer X32</h3>
+<p class="small">
+Connect phone and mixer to the same Wi-Fi router.
+</p>
+
+<button class="primary" onclick="scanX32()">
+🔍 SCAN FOR X32
+</button>
+
+<p id="scanStatus" class="status">
+Scanner ready.
+</p>
+</div>
+
+<div id="scanResults"></div>
+</div>
+
+<!-- MANUAL CONNECTION -->
+
+<div class="card">
+<h3>Manual IP Connection</h3>
+
+<label class="small">X32 IP Address</label>
+<input id="x32IP" placeholder="192.168.1.100"
+inputmode="decimal">
+
+<label class="small">OSC Port</label>
+<input id="x32Port" value="10023"
+inputmode="numeric">
+
+<button class="success" onclick="connectX32()">
+CONNECT X32
+</button>
+
+<button class="danger" onclick="disconnectX32()">
+DISCONNECT
+</button>
+
+<p id="connectionStatus" class="status">
+Not connected
+</p>
+
+<p class="small" id="connectedIP"></p>
+</div>
+
+<!-- ADMIN HOST -->
+
+<div class="card">
+<h3>Owner Admin Host</h3>
+
+<input type="password" id="ownerPin"
+placeholder="Owner PIN">
+
+<button class="success" onclick="startHost()">
+START HOST
+</button>
+
+<p id="hostStatus" class="status">
+Host offline
+</p>
+</div>
+
+<!-- VOCALISTS -->
+
+<div class="card">
+<h3>Vocalist Management</h3>
+<p class="small">CH01–CH10 → Bus 1–10</p>
+<div id="singerList"></div>
+</div>
+
+</section>
+
+<section id="singer" class="hidden">
+<div class="card">
+<h3>My Personal Monitor</h3>
+<h2 id="myBus">Not Connected</h2>
+
+<p class="small">Volume</p>
+<input type="range" min="0" max="100" value="70"
+oninput="volumeText.innerText=this.value+'%'">
+
+<h2 id="volumeText">70%</h2>
+<button class="danger" onclick="alert('Audio mute requires the audio engine.')">
+MUTE
+</button>
+</div>
+</section>
+
+</main>
+
+<script>
+const COMPANION_URL = "http://127.0.0.1:8765";
+let hostActive=false;
+let connected=false;
+let singers=Array(10).fill(null);
+
+function showPage(page){
+ document.getElementById("admin")
+ .classList.toggle("hidden",page!=="admin");
+
+ document.getElementById("singer")
+ .classList.toggle("hidden",page!=="singer");
+}
+
+async function companionRequest(path, options={}){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),4000);
+
+ try{
+  const response=await fetch(COMPANION_URL+path,{
+   ...options,
+   signal:controller.signal
+  });
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  return await response.json();
+ }finally{
+  clearTimeout(timer);
+ }
+}
+
+async function scanX32(){
+ const status=document.getElementById("scanStatus");
+ const results=document.getElementById("scanResults");
+
+ status.innerText="Searching local network...";
+ results.innerHTML="";
+
+ try{
+  const data=await companionRequest("/api/x32/scan");
+
+  if(!data.devices || data.devices.length===0){
+   status.innerText="No X32 found.";
+   return;
+  }
+
+  status.innerText="X32 devices found: "+data.devices.length;
+
+  data.devices.forEach(device=>{
+   const card=document.createElement("div");
+   card.className="singer";
+
+   const name=document.createElement("b");
+   name.textContent=device.name||"Behringer X32";
+
+   const ip=document.createElement("p");
+   ip.className="small";
+   ip.textContent="IP: "+device.ip;
+
+   const select=document.createElement("button");
+   select.className="primary";
+   select.textContent="USE THIS X32";
+   select.onclick=()=>{
+    document.getElementById("x32IP").value=device.ip;
+   };
+
+   card.append(name,ip,select);
+   results.append(card);
+  });
+
+ }catch(error){
+  status.innerText=
+   "Scanner service unavailable. Start the companion service first.";
+ }
+}
+
+async function connectX32(){
+ const ip=document.getElementById("x32IP").value.trim();
+ const port=Number(document.getElementById("x32Port").value);
+
+ if(!validIP(ip)){
+  alert("Enter a valid X32 IP address.");
+  return;
+ }
+
+ if(port!==10023){
+  alert("The standard X32 OSC UDP port is 10023.");
+  return;
+ }
+
+ document.getElementById("connectionStatus").innerText=
+  "Connecting...";
+
+ try{
+  const data=await companionRequest("/api/x32/connect",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({ip,port})
+  });
+
+  connected=true;
+  document.getElementById("connectionStatus").innerText=
+   data.message||"Connection request successful";
+
+  document.getElementById("connectedIP").innerText=
+   "X32: "+ip;
+
+ }catch(error){
+  connected=false;
+  document.getElementById("connectionStatus").innerText=
+   "Connection failed: companion service unavailable.";
+ }
+}
+
+async function disconnectX32(){
+ try{
+  await companionRequest("/api/x32/disconnect",{
+   method:"POST"
+  });
+ }catch(error){}
+
+ connected=false;
+ document.getElementById("connectionStatus").innerText=
+  "Disconnected";
+ document.getElementById("connectedIP").innerText="";
+}
+
+function validIP(ip){
+ const parts=ip.split(".");
+ return parts.length===4 &&
+ parts.every(x=>/^\d+$/.test(x)&&Number(x)>=0&&Number(x)<=255);
+}
+
+function startHost(){
+ const pin=document.getElementById("ownerPin").value;
+
+ if(pin.length<4){
+  alert("Owner PIN must be at least 4 characters.");
+  return;
+ }
+
+ hostActive=true;
+ document.getElementById("hostStatus").innerText=
+  "Host active (local demo)";
+}
+
+function renderSingers(){
+ const list=document.getElementById("singerList");
+ list.innerHTML="";
+
+ singers.forEach((name,i)=>{
+  const div=document.createElement("div");
+  div.className="singer";
+
+  const row=document.createElement("div");
+  row.className="row";
+
+  const info=document.createElement("div");
+  info.innerHTML=
+   "<b>"+(name||"Singer "+(i+1))+"</b>"+
+   '<p class="small">CH'+String(i+1).padStart(2,"0")+
+   " → Bus "+(i+1)+"</p>";
+
+  const btn=document.createElement("button");
+  btn.className="secondary";
+  btn.textContent=name?"RESET":"ASSIGN";
+
+  btn.onclick=()=>{
+   if(name)singers[i]=null;
+   else{
+    const n=prompt("Singer name:");
+    if(n)singers[i]=n;
+   }
+   renderSingers();
+  };
+
+  row.append(info,btn);
+  div.append(row);
+  list.append(div);
+ });
+}
+
+renderSingers();
+</script>
+
+</body>
+</html>
