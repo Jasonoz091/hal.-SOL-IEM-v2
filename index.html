@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOL IEM — Simple Monitor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0b0b0e; color: #f4f4f5; font-family: system-ui, -apple-system, sans-serif; }
+    input[type="range"] { accent-color: #f59e0b; }
+  </style>
+</head>
+<body class="min-h-screen p-4 sm:p-6">
+  <div class="max-w-xl mx-auto space-y-5">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-black text-white">SOL <span class="text-amber-400">IEM</span></h1>
+        <p id="statusLine" class="text-xs text-zinc-400">Host: 192.168.1.50 • PIN: 4829 • Bus 1</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="resetMix()"
+          class="px-3 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-bold">
+          Reset
+        </button>
+        <button id="audioBtn" type="button" onclick="toggleTone()"
+          class="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold">
+          Test Tone
+        </button>
+      </div>
+    </div>
+
+    <!-- Simple Mode Switch -->
+    <div class="grid grid-cols-2 gap-2 bg-zinc-900 p-1 rounded-2xl border border-zinc-800">
+      <button id="btnMix" type="button" onclick="setView('mix')"
+        class="py-2.5 rounded-xl text-sm font-bold bg-amber-500 text-zinc-950">
+        My Mix
+      </button>
+      <button id="btnHost" type="button" onclick="setView('host')"
+        class="py-2.5 rounded-xl text-sm font-bold text-zinc-400">
+        Host Setup
+      </button>
+    </div>
+
+    <!-- Musician Mix View -->
+    <div id="viewMix" class="space-y-3">
+      <div class="bg-zinc-900/90 border border-amber-500/40 rounded-2xl p-4">
+        <div class="flex justify-between text-sm font-bold mb-2">
+          <span class="text-amber-400">More Me (Vox)</span>
+          <span id="moreMeVal" class="font-mono text-white">75%</span>
+        </div>
+        <input id="moreMeInput" type="range" min="0" max="100" value="75" class="w-full"
+          oninput="updateMoreMe(this.value)">
+      </div>
+
+      <div id="mixList" class="space-y-2.5"></div>
+
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div class="flex justify-between text-sm font-bold mb-2">
+          <span>Master Headphone</span>
+          <span id="masterVal" class="font-mono text-amber-400">70%</span>
+        </div>
+        <input id="masterInput" type="range" min="0" max="100" value="70" class="w-full"
+          oninput="updateMaster(this.value)">
+      </div>
+    </div>
+
+    <!-- Host Setup View -->
+    <div id="viewHost" class="hidden bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+      <div class="text-sm font-bold text-amber-400">Main Host Bridge Setup</div>
+      <p class="text-xs text-zinc-400">
+        Ilagay ang IP ng mixer o bridge device at PIN. Para sa totoong sync sa mixer, kailangan pa ng local bridge (PC o Android Termux) sa parehong Wi-Fi.
+      </p>
+
+      <div>
+        <label class="block text-xs text-zinc-400 mb-1">Mixer / Host IP</label>
+        <input id="ipInput" type="text" value="192.168.1.50"
+          class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white">
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Room PIN</label>
+          <input id="pinInput" type="text" value="4829"
+            class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white">
+        </div>
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Bus</label>
+          <input id="busInput" type="text" value="Bus 1"
+            class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-sm text-white">
+        </div>
+      </div>
+
+      <button type="button" onclick="saveHost()"
+        class="w-full py-2.5 rounded-xl bg-amber-500 text-zinc-950 font-bold text-sm">
+        Save & Back to Mix
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'sol_iem_state_v1';
+
+    const DEFAULT_STATE = {
+      ip: '192.168.1.50',
+      pin: '4829',
+      bus: 'Bus 1',
+      master: 70,
+      tracks: [
+        { name: 'Lead Vox', val: 75, mute: false },
+        { name: 'Drums / Click', val: 65, mute: false },
+        { name: 'Guitar', val: 60, mute: false },
+        { name: 'Bass', val: 68, mute: false }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    let state = loadState();
+    let ctx = null, osc = null, gain = null, playing = false;
+
+    function setView(mode) {
+      const isHost = mode === 'host';
+      document.getElementById('viewMix').classList.toggle('hidden', isHost);
+      document.getElementById('viewHost').classList.toggle('hidden', !isHost);
+      document.getElementById('btnMix').className = isHost
+        ? 'py-2.5 rounded-xl text-sm font-bold text-zinc-400'
+        : 'py-2.5 rounded-xl text-sm font-bold bg-amber-500 text-zinc-950';
+      document.getElementById('btnHost').className = isHost
+        ? 'py-2.5 rounded-xl text-sm font-bold bg-amber-500 text-zinc-950'
+        : 'py-2.5 rounded-xl text-sm font-bold text-zinc-400';
+    }
+
+    function updateStatusLine() {
+      document.getElementById('statusLine').textContent = `Host: ${state.ip} • PIN: ${state.pin} • ${state.bus}`;
+    }
+
+    function syncMoreMeUI() {
+      const lead = state.tracks[0];
+      document.getElementById('moreMeInput').value = lead.val;
+      document.getElementById('moreMeVal').textContent = lead.mute ? `${lead.val}% (MUTED)` : `${lead.val}%`;
+    }
+
+    function saveHost() {
+      state.ip = document.getElementById('ipInput').value.trim() || '192.168.1.50';
+      state.pin = document.getElementById('pinInput').value.trim() || '4829';
+      state.bus = document.getElementById('busInput').value.trim() || 'Bus 1';
+      saveState();
+      updateStatusLine();
+      setView('mix');
+    }
+
+    function renderTracks() {
+      const list = document.getElementById('mixList');
+      list.innerHTML = state.tracks.map((t, i) => `
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold text-white">${t.name}</span>
+            <div class="flex items-center gap-2">
+              <span id="val-${i}" class="text-xs font-mono ${t.mute ? 'text-rose-400' : 'text-amber-400'}">
+                ${t.mute ? 'MUTE' : t.val + '%'}
+              </span>
+              <button type="button" onclick="toggleMute(${i})"
+                class="px-2.5 py-1 rounded-lg text-xs font-bold border ${t.mute ? 'bg-rose-500/20 border-rose-500/40 text-rose-300' : 'bg-zinc-800 border-zinc-700 text-zinc-300'}">
+                ${t.mute ? 'Unmute' : 'Mute'}
+              </button>
+            </div>
+          </div>
+          <input id="slider-${i}" type="range" min="0" max="100" value="${t.val}" class="w-full"
+            oninput="setTrack(${i}, this.value)">
+        </div>
+      `).join('');
+    }
+
+    function setTrack(i, v) {
+      const n = Number(v);
+      state.tracks[i].val = n;
+      document.getElementById(`val-${i}`).textContent = state.tracks[i].mute ? 'MUTE' : `${n}%`;
+      if (i === 0) syncMoreMeUI();
+      saveState();
+    }
+
+    function toggleMute(i) {
+      state.tracks[i].mute = !state.tracks[i].mute;
+      renderTracks();
+      if (i === 0) syncMoreMeUI();
+      saveState();
+    }
+
+    function updateMoreMe(v) {
+      const n = Number(v);
+      state.tracks[0].val = n;
+      document.getElementById('slider-0').value = n;
+      document.getElementById('val-0').textContent = state.tracks[0].mute ? 'MUTE' : `${n}%`;
+      syncMoreMeUI();
+      saveState();
+    }
+
+    function updateMaster(v) {
+      const n = Number(v);
+      state.master = n;
+      document.getElementById('masterVal').textContent = `${n}%`;
+      if (gain && playing) gain.gain.value = (n / 100) * 0.08;
+      saveState();
+    }
+
+    function resetMix() {
+      state.tracks = JSON.parse(JSON.stringify(DEFAULT_STATE.tracks));
+      state.master = DEFAULT_STATE.master;
+      document.getElementById('masterInput').value = state.master;
+      document.getElementById('masterVal').textContent = `${state.master}%`;
+      if (gain && playing) gain.gain.value = (state.master / 100) * 0.08;
+      renderTracks();
+      syncMoreMeUI();
+      saveState();
+    }
+
+    function toggleTone() {
+      const btn = document.getElementById('audioBtn');
+      if (!playing) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        ctx = ctx || new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+        osc = ctx.createOscillator();
+        gain = ctx.createGain();
+        osc.frequency.value = 440;
+        gain.gain.value = (state.master / 100) * 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        playing = true;
+        btn.textContent = 'Stop Tone';
+      } else {
+        if (osc) { osc.stop(); osc.disconnect(); osc = null; }
+        playing = false;
+        btn.textContent = 'Test Tone';
+      }
+    }
+
+    // Initialize UI on load
+    document.getElementById('ipInput').value = state.ip;
+    document.getElementById('pinInput').value = state.pin;
+    document.getElementById('busInput').value = state.bus;
+    document.getElementById('masterInput').value = state.master;
+    document.getElementById('masterVal').textContent = `${state.master}%`;
+    updateStatusLine();
+    renderTracks();
+    syncMoreMeUI();
+  </script>
+</body>
+</html>
